@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="en" class="">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Taskflow — Personal To-Do App</title>
+
+  <!-- PWA & Mobile Web App Meta Tags -->
+  <meta name="theme-color" id="meta-theme-color" content="#fafaf9" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Taskflow" />
+  <meta name="application-name" content="Taskflow" />
+  <meta name="description" content="A fast, personal Todoist-style to-do list and Kanban workspace." />
+
+  <!-- Embedded SVG App Icons (Data URI) -->
+  <link id="pwa-favicon" rel="icon" type="image/svg+xml" href="" />
+  <link id="pwa-apple-icon" rel="apple-touch-icon" href="" />
+  <!-- Dynamic Web App Manifest injected via Blob URL -->
+  <link id="pwa-manifest" rel="manifest" href="" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#fef2f2',
+              100: '#fee2e2',
+              500: '#e44332',
+              600: '#dc2626',
+              700: '#b91c1c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbars for crisp desktop & board experience */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+
+    /* Smooth checkbox pop animation */
+    @keyframes checkPop {
+      0% { transform: scale(0.85); }
+      60% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+    .check-animate {
+      animation: checkPop 0.22s ease-out;
+    }
+
+    /* Drag-over visual cues */
+    .drag-over-task {
+      border-top: 2px solid #e44332 !important;
+    }
+    .drag-over-column {
+      outline: 2px dashed #e44332;
+      outline-offset: -2px;
+    }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-900 dark:bg-stone-950 dark:text-stone-100 antialiased selection:bg-brand-500/20 selection:text-brand-600">
+  <!-- App Shell -->
+  <div id="app" class="flex h-screen w-full overflow-hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="fixed inset-0 z-30 bg-black/40 backdrop-blur-[1px] hidden lg:hidden" onclick="toggleSidebar(false)"></div>
+
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-72 shrink-0 flex flex-col bg-[#faf8f7] dark:bg-stone-900 border-r border-stone-200/80 dark:border-stone-800 transition-transform duration-200 ease-out -translate-x-full lg:static lg:translate-x-0">
+      <!-- Top Sidebar Bar -->
+      <div class="flex items-center justify-between px-4 pt-4 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center text-white shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <div>
+            <span class="font-semibold text-sm tracking-tight block leading-none">Taskflow</span>
+            <span class="text-[11px] text-stone-500 dark:text-stone-400">Personal Workspace</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="themeToggleBtn" onclick="toggleTheme()" title="Toggle light/dark mode" class="p-2 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-200/60 dark:text-stone-400 dark:hover:text-stone-100 dark:hover:bg-stone-800 transition-colors">
+            <!-- Sun / Moon icon injected by JS -->
+          </button>
+          <button onclick="toggleSidebar(false)" class="p-2 rounded-lg text-stone-500 hover:bg-stone-200/60 dark:hover:bg-stone-800 lg:hidden" aria-label="Close sidebar">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Daily Goal Progress Card -->
+      <div class="mx-3 mb-3 p-3 rounded-xl bg-white dark:bg-stone-800/70 border border-stone-200/70 dark:border-stone-700/70 shadow-2xs">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span class="font-medium text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-brand-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Daily Goal
+          </span>
+          <span id="dailyGoalText" class="font-semibold text-stone-900 dark:text-stone-100 tabular-nums">0/5</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-stone-100 dark:bg-stone-700 overflow-hidden">
+          <div id="dailyGoalBar" class="h-full rounded-full bg-brand-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between mt-1.5 text-[11px] text-stone-400">
+          <span id="dailyGoalStatus">Keep going!</span>
+          <button onclick="cycleDailyGoalTarget()" class="hover:text-stone-700 dark:hover:text-stone-200 underline decoration-dotted">Edit target</button>
+        </div>
+      </div>
+
+      <!-- Scrollable Nav -->
+      <nav class="flex-1 overflow-y-auto px-3 space-y-5 pb-6">
+        <!-- Core Views -->
+        <div class="space-y-0.5" id="coreViewsNav"></div>
+
+        <!-- Projects Section -->
+        <div>
+          <div class="flex items-center justify-between px-2.5 mb-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">Projects</span>
+            <button onclick="openProjectModal()" title="Add project" class="p-1 rounded-md text-stone-400 hover:text-stone-800 hover:bg-stone-200/60 dark:hover:text-stone-100 dark:hover:bg-stone-800 transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+              </svg>
+            </button>
+          </div>
+          <div class="space-y-0.5" id="projectsNav"></div>
+        </div>
+
+        <!-- Labels & Filters Section -->
+        <div>
+          <div class="flex items-center justify-between px-2.5 mb-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">Labels & Filters</span>
+          </div>
+          <div class="space-y-0.5" id="labelsNav"></div>
+        </div>
+      </nav>
+
+      <!-- Sidebar Footer -->
+      <div class="px-3 py-2.5 border-t border-stone-200/70 dark:border-stone-800 space-y-2">
+        <button id="installAppBtn" onclick="handleInstallClick()" class="hidden w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 active:scale-[0.99] text-white text-xs font-semibold shadow-sm transition-all">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Install Taskflow App</span>
+        </button>
+        <div class="flex items-center justify-between text-[11px] text-stone-400">
+          <button onclick="resetDemoData()" class="hover:text-stone-700 dark:hover:text-stone-200 transition-colors">Reset sample data</button>
+          <span id="storageBadge" class="px-1.5 py-0.5 rounded bg-stone-200/60 dark:bg-stone-800 text-stone-500 dark:text-stone-400">PWA Ready</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col min-w-0 bg-white dark:bg-stone-950">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-7 py-3.5 bg-white/90 dark:bg-stone-950/90 backdrop-blur-md border-b border-stone-200/70 dark:border-stone-800/80">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button onclick="toggleSidebar(true)" class="p-2 -ml-1 rounded-lg text-stone-600 hover:bg-stone-100 dark:text-stone-300 dark:hover:bg-stone-800 lg:hidden" aria-label="Open menu">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <div id="viewHeaderIcon" class="shrink-0"></div>
+          <div class="min-w-0">
+            <h1 id="viewTitle" class="text-lg sm:text-xl font-bold tracking-tight truncate">Inbox</h1>
+          </div>
+          <span id="viewCountPill" class="ml-1 px-2 py-0.5 text-xs font-medium rounded-full bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 tabular-nums">0</span>
+        </div>
+
+        <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+          <!-- Search Input -->
+          <div class="relative flex-1 sm:w-56 md:w-64">
+            <svg class="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+            </svg>
+            <input id="searchInput" type="text" placeholder="Search tasks, @labels..." oninput="handleSearch(this.value)" class="w-full pl-9 pr-7 py-1.5 text-sm rounded-lg bg-stone-100 dark:bg-stone-900 border border-transparent focus:border-brand-500/50 focus:bg-white dark:focus:bg-stone-800 outline-none transition-all placeholder:text-stone-400" />
+            <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- List / Board Toggle -->
+          <div class="inline-flex rounded-lg p-0.5 bg-stone-100 dark:bg-stone-900 border border-stone-200/70 dark:border-stone-800">
+            <button id="listViewBtn" onclick="setViewMode('list')" class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+              <span class="hidden sm:inline">List</span>
+            </button>
+            <button id="boardViewBtn" onclick="setViewMode('board')" class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+              </svg>
+              <span class="hidden sm:inline">Board</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Content Area -->
+      <div class="flex-1 overflow-y-auto px-4 sm:px-7 py-5">
+        <div class="max-w-4xl mx-auto" id="contentContainer">
+          <!-- Quick Add Task Bar -->
+          <section class="mb-6">
+            <form id="quickAddForm" onsubmit="handleQuickAdd(event)" class="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/70 shadow-xs focus-within:border-brand-500/60 focus-within:ring-2 focus-within:ring-brand-500/10 transition-all">
+              <div class="flex items-center gap-3 px-4 py-3">
+                <span class="w-5 h-5 rounded-full border-2 border-stone-300 dark:border-stone-600 flex items-center justify-center shrink-0">
+                  <svg class="w-3 h-3 text-stone-400" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                </span>
+                <input id="quickAddInput" type="text" oninput="updateQuickAddPreview()" placeholder="Add task... try &quot;Submit report tomorrow p1 @work&quot;" class="flex-1 bg-transparent text-sm sm:text-[15px] outline-none placeholder:text-stone-400 dark:placeholder:text-stone-500" autocomplete="off" />
+                <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 active:scale-[0.99] text-white text-xs sm:text-sm font-medium transition-all shrink-0">
+                  Add
+                </button>
+              </div>
+              <!-- Natural-language parse preview chips -->
+              <div id="quickAddPreview" class="flex flex-wrap items-center gap-2 px-4 pb-2.5 text-[11px] text-stone-500 dark:text-stone-400 border-t border-stone-100 dark:border-stone-800/80 pt-2">
+                <span class="text-stone-400">Smart parse:</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800">p1–p4</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800">today / tomorrow / YYYY-MM-DD</span>
+                <span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800">@label</span>
+              </div>
+            </form>
+          </section>
+
+          <!-- Dynamic Task List or Board Container -->
+          <div id="tasksViewport"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Task Details & Subtasks Drawer / Modal -->
+  <div id="taskModalBackdrop" class="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] hidden items-center justify-center p-4" onclick="closeTaskModal(event)">
+    <div id="taskModal" class="w-full max-w-xl rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col" onclick="event.stopPropagation()">
+      <!-- Modal Header -->
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-stone-200/80 dark:border-stone-800">
+        <div class="flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+          <span id="modalProjectDot" class="w-2.5 h-2.5 rounded-full"></span>
+          <span id="modalProjectName" class="font-medium">Inbox</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="modalDeleteBtn" onclick="deleteActiveTask()" title="Delete task" class="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+          <button onclick="closeTaskModal()" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-800 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 overflow-y-auto p-5 space-y-5">
+        <div class="flex items-start gap-3">
+          <button id="modalCompleteBtn" onclick="toggleActiveTaskComplete()" class="mt-1 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all"></button>
+          <div class="flex-1 space-y-2">
+            <input id="modalTitleInput" type="text" oninput="updateActiveTaskField('title', this.value)" class="w-full text-lg font-semibold bg-transparent outline-none border-b border-transparent focus:border-stone-300 dark:focus:border-stone-700 pb-1" placeholder="Task title" />
+            <textarea id="modalDescInput" rows="2" oninput="updateActiveTaskField('description', this.value)" class="w-full text-sm text-stone-600 dark:text-stone-300 bg-stone-50 dark:bg-stone-800/60 rounded-xl p-2.5 outline-none border border-stone-200/70 dark:border-stone-700/70 focus:border-brand-500/50 resize-none" placeholder="Add notes, links, or context..."></textarea>
+          </div>
+        </div>
+
+        <!-- Metadata Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-1">Due Date</label>
+            <input id="modalDueDateInput" type="date" onchange="updateActiveTaskField('dueDate', this.value || null)" class="w-full px-3 py-1.5 text-sm rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-1">Priority</label>
+            <select id="modalPrioritySelect" onchange="updateActiveTaskField('priority', Number(this.value))" class="w-full px-3 py-1.5 text-sm rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 outline-none">
+              <option value="1">P1 — Urgent</option>
+              <option value="2">P2 — High</option>
+              <option value="3">P3 — Medium</option>
+              <option value="4">P4 — Normal</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-1">Project</label>
+            <select id="modalProjectSelect" onchange="updateActiveTaskField('projectId', this.value)" class="w-full px-3 py-1.5 text-sm rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 outline-none"></select>
+          </div>
+        </div>
+
+        <!-- Labels Selector -->
+        <div>
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-stone-400 mb-1.5">Labels</label>
+          <div id="modalLabelsContainer" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Subtasks Checklist -->
+        <div class="pt-2 border-t border-stone-200/80 dark:border-stone-800">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-stone-400">Subtasks</h3>
+            <span id="modalSubtaskCount" class="text-xs text-stone-500 tabular-nums">0/0</span>
+          </div>
+          <div id="modalSubtasksList" class="space-y-1.5 mb-3"></div>
+          <form onsubmit="handleAddSubtask(event)" class="flex items-center gap-2">
+            <input id="newSubtaskInput" type="text" placeholder="Add a subtask..." class="flex-1 px-3 py-1.5 text-sm rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 outline-none focus:border-brand-500/50" />
+            <button type="submit" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 hover:opacity-90 transition-opacity">Add</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Create Project Modal -->
+  <div id="projectModalBackdrop" class="fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px] hidden items-center justify-center p-4" onclick="closeProjectModal()">
+    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 shadow-2xl p-5 space-y-4" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold">New Project</h2>
+        <button onclick="closeProjectModal()" class="p-1 rounded-lg text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form onsubmit="handleCreateProject(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-stone-600 dark:text-stone-300 mb-1">Project Name</label>
+          <input id="projectNameInput" type="text" required placeholder="e.g. Fitness, Side Hustle" class="w-full px-3 py-2 text-sm rounded-lg bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 outline-none focus:border-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-stone-600 dark:text-stone-300 mb-1.5">Color Dot</label>
+          <div id="projectColorPicker" class="flex items-center gap-2"></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeProjectModal()" class="px-3 py-1.5 text-sm rounded-lg text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800">Cancel</button>
+          <button type="submit" class="px-4 py-1.5 text-sm font-medium rounded-lg bg-brand-500 hover:bg-brand-600 text-white">Create</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-900 text-sm font-medium shadow-lg transition-all duration-200 opacity-0 translate-y-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * Taskflow State & LocalStorage Persistence
+     */
+    const STORAGE_KEY = 'taskflow_todoist_app_v1';
+    const PROJECT_COLORS = ['#e44332', '#eb8909', '#fad000', '#299438', '#4073ff', '#964fdb', '#eb96eb', '#808080'];
+    const DEFAULT_LABELS = ['work', 'personal', 'errands', 'deep-work', 'urgent'];
+
+    const PRIORITY_META = {
+      1: { label: 'P1', color: 'text-red-600 dark:text-red-400', border: 'border-red-500', bg: 'bg-red-500/10' },
+      2: { label: 'P2', color: 'text-amber-600 dark:text-amber-400', border: 'border-amber-500', bg: 'bg-amber-500/10' },
+      3: { label: 'P3', color: 'text-blue-600 dark:text-blue-400', border: 'border-blue-500', bg: 'bg-blue-500/10' },
+      4: { label: 'P4', color: 'text-stone-500 dark:text-stone-400', border: 'border-stone-300 dark:border-stone-600', bg: 'bg-stone-500/10' }
+    };
+
+    function getLocalDateISO(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    function createDefaultState() {
+      const today = getLocalDateISO(0);
+      const tomorrow = getLocalDateISO(1);
+      const nextWeek = getLocalDateISO(5);
+
+      return {
+        theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+        activeNav: { type: 'view', id: 'today' }, // view: inbox|today|upcoming|completed, project: id, label: name, filter: overdue|p1
+        viewMode: 'list', // 'list' | 'board'
+        searchQuery: '',
+        dailyGoalTarget: 5,
+        completedTodayCount: 1,
+        completedTodayDate: today,
+        selectedProjectColor: PROJECT_COLORS[0],
+        activeTaskId: null,
+        projects: [
+          { id: 'inbox', name: 'Inbox', color: '#64748b', builtIn: true },
+          { id: 'work', name: 'Work & Career', color: '#e44332', builtIn: false },
+          { id: 'personal', name: 'Personal Life', color: '#299438', builtIn: false },
+          { id: 'learning', name: 'Learning', color: '#4073ff', builtIn: false }
+        ],
+        labels: [...DEFAULT_LABELS],
+        tasks: [
+          {
+            id: 't1',
+            title: 'Review Q1 product roadmap deck',
+            description: 'Check milestones with design and engineering leads.',
+            projectId: 'work',
+            dueDate: today,
+            priority: 1,
+            labels: ['work', 'deep-work'],
+            status: 'todo',
+            completed: false,
+            subtasks: [
+              { id: 's1', title: 'Verify launch dates', done: true },
+              { id: 's2', title: 'Add risk mitigation slide', done: false }
+            ],
+            order: 0
+          },
+          {
+            id: 't2',
+            title: 'Buy groceries & fresh fruit',
+            description: 'Avocados, oats, Greek yogurt, spinach.',
+            projectId: 'inbox',
+            dueDate: today,
+            priority: 3,
+            labels: ['errands', 'personal'],
+            status: 'in_progress',
+            completed: false,
+            subtasks: [],
+            order: 1
+          },
+          {
+            id: 't3',
+            title: 'Book dentist checkup appointment',
+            description: '',
+            projectId: 'personal',
+            dueDate: tomorrow,
+            priority: 2,
+            labels: ['personal'],
+            status: 'todo',
+            completed: false,
+            subtasks: [],
+            order: 2
+          },
+          {
+            id: 't4',
+            title: 'Finish TypeScript generics chapter',
+            description: 'Complete the 3 practice exercises at the end.',
+            projectId: 'learning',
+            dueDate: nextWeek,
+            priority: 4,
+            labels: ['deep-work'],
+            status: 'todo',
+            completed: false,
+            subtasks: [
+              { id: 's3', title: 'Read conditional types section', done: false }
+            ],
+            order: 3
+          },
+          {
+            id: 't5',
+            title: 'Send weekly status update email',
+            description: '',
+            projectId: 'work',
+            dueDate: today,
+            priority: 2,
+            labels: ['work'],
+            status: 'done',
+            completed: true,
+            subtasks: [],
+            order: 4
+          }
+        ]
+      };
+    }
+
+    let state = loadState();
+    let draggedTaskId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        const defaults = createDefaultState();
+        const merged = { ...defaults, ...parsed };
+        // Reset daily counter if day rolled over
+        const today = getLocalDateISO(0);
+        if (merged.completedTodayDate !== today) {
+          merged.completedTodayDate = today;
+          merged.completedTodayCount = 0;
+        }
+        return merged;
+      } catch (err) {
+        console.error('Failed to load state from localStorage:', err);
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Failed to save state to localStorage:', err);
+        showToast('Storage quota reached');
+      }
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+      }, 2200);
+    }
+
+    /**
+     * Theme & Sidebar Helpers
+     */
+    function applyTheme() {
+      const isDark = state.theme === 'dark';
+      document.documentElement.classList.toggle('dark', isDark);
+      const themeMeta = document.getElementById('meta-theme-color');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', isDark ? '#0c0a09' : '#fafaf9');
+      }
+      const btn = document.getElementById('themeToggleBtn');
+      btn.innerHTML = isDark
+        ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>'
+        : '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>';
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyTheme();
+    }
+
+    function toggleSidebar(open) {
+      const sidebar = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (open) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    /**
+     * Natural-Language-Like Quick Add Parser
+     * Supports: p1-p4, today, tomorrow, YYYY-MM-DD, @label
+     */
+    function parseQuickAddInput(rawText) {
+      let text = rawText.trim();
+      let priority = 4;
+      let dueDate = null;
+      const labels = [];
+
+      // Priority p1..p4 (case-insensitive standalone)
+      text = text.replace(/\b(p[1-4])\b/gi, (_, match) => {
+        priority = Number(match[1]);
+        return '';
+      });
+
+      // Labels @word
+      text = text.replace(/@([a-zA-Z0-9_-]+)/g, (_, label) => {
+        const clean = label.toLowerCase();
+        if (!labels.includes(clean)) labels.push(clean);
+        if (!state.labels.includes(clean)) state.labels.push(clean);
+        return '';
+      });
+
+      // Explicit YYYY-MM-DD
+      text = text.replace(/\b(\d{4}-\d{2}-\d{2})\b/, (_, dateStr) => {
+        dueDate = dateStr;
+        return '';
+      });
+
+      // Today / Tomorrow
+      if (!dueDate && /\btoday\b/i.test(text)) {
+        dueDate = getLocalDateISO(0);
+        text = text.replace(/\btoday\b/i, '');
+      } else if (!dueDate && /\btomorrow\b/i.test(text)) {
+        dueDate = getLocalDateISO(1);
+        text = text.replace(/\btomorrow\b/i, '');
+      }
+
+      // Default due date when adding from Today view
+      if (!dueDate && state.activeNav.type === 'view' && state.activeNav.id === 'today') {
+        dueDate = getLocalDateISO(0);
+      }
+
+      const title = text.replace(/\s+/g, ' ').trim();
+      return { title, priority, dueDate, labels };
+    }
+
+    function updateQuickAddPreview() {
+      const input = document.getElementById('quickAddInput');
+      const preview = document.getElementById('quickAddPreview');
+      const raw = input.value.trim();
+      if (!raw) {
+        preview.innerHTML = `
+          <span class="text-stone-400">Smart parse:</span>
+          <span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800">p1–p4</span>
+          <span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800">today / tomorrow / YYYY-MM-DD</span>
+          <span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800">@label</span>
+        `;
+        return;
+      }
+      const parsed = parseQuickAddInput(raw);
+      const pMeta = PRIORITY_META[parsed.priority];
+      const chips = [
+        `<span class="px-2 py-0.5 rounded-md font-medium ${pMeta.bg} ${pMeta.color}">${pMeta.label}</span>`
+      ];
+      if (parsed.dueDate) {
+        chips.push(`<span class="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium">Due: ${formatDueDate(parsed.dueDate)}</span>`);
+      }
+      parsed.labels.forEach(l => {
+        chips.push(`<span class="px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-medium">@${escapeHTML(l)}</span>`);
+      });
+      preview.innerHTML = `<span class="text-stone-400">Detected:</span>` + chips.join('');
+    }
+
+    function handleQuickAdd(e) {
+      e.preventDefault();
+      const input = document.getElementById('quickAddInput');
+      const parsed = parseQuickAddInput(input.value);
+      if (!parsed.title) return;
+
+      const projectId = state.activeNav.type === 'project' ? state.activeNav.id : 'inbox';
+      const maxOrder = state.tasks.reduce((max, t) => Math.max(max, t.order || 0), -1);
+
+      const newTask = {
+        id: 't_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        title: parsed.title,
+        description: '',
+        projectId,
+        dueDate: parsed.dueDate,
+        priority: parsed.priority,
+        labels: parsed.labels,
+        status: 'todo',
+        completed: false,
+        subtasks: [],
+        order: maxOrder + 1
+      };
+
+      state.tasks.unshift(newTask);
+      input.value = '';
+      updateQuickAddPreview();
+      saveState();
+      render();
+      showToast('Task added');
+    }
+
+    /**
+     * Filtering & View Logic
+     */
+    function getFilteredTasks() {
+      const today = getLocalDateISO(0);
+      const q = state.searchQuery.trim().toLowerCase();
+
+      return state.tasks
+        .filter(task => {
+          // Search filter applies across all tasks when active
+          if (q) {
+            const matchesTitle = task.title.toLowerCase().includes(q);
+            const matchesDesc = (task.description || '').toLowerCase().includes(q);
+            const matchesLabels = (task.labels || []).some(l => l.toLowerCase().includes(q));
+            if (!matchesTitle && !matchesDesc && !matchesLabels) return false;
+          }
+
+          const { type, id } = state.activeNav;
+          if (type === 'view') {
+            if (id === 'completed') return task.completed;
+            if (task.completed) return false;
+            if (id === 'inbox') return task.projectId === 'inbox';
+            if (id === 'today') return task.dueDate && task.dueDate <= today;
+            if (id === 'upcoming') return Boolean(task.dueDate);
+          } else if (type === 'project') {
+            return !task.completed && task.projectId === id;
+          } else if (type === 'label') {
+            return !task.completed && (task.labels || []).includes(id);
+          } else if (type === 'filter') {
+            if (task.completed) return false;
+            if (id === 'overdue') return Boolean(task.dueDate && task.dueDate < today);
+            if (id === 'p1') return task.priority === 1;
+          }
+          return true;
+        })
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    }
+
+    function setNav(type, id) {
+      state.activeNav = { type, id };
+      saveState();
+      toggleSidebar(false);
+      render();
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      saveState();
+      render();
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val;
+      document.getElementById('clearSearchBtn').classList.toggle('hidden', !val);
+      renderTasksViewport();
+    }
+
+    function clearSearch() {
+      state.searchQuery = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('clearSearchBtn').classList.add('hidden');
+      renderTasksViewport();
+    }
+
+    /**
+     * Task Mutations & Drag-and-Drop
+     */
+    function toggleTaskComplete(taskId, evt) {
+      if (evt) evt.stopPropagation();
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      const wasCompleted = task.completed;
+      task.completed = !wasCompleted;
+      task.status = task.completed ? 'done' : 'todo';
+
+      const today = getLocalDateISO(0);
+      if (state.completedTodayDate !== today) {
+        state.completedTodayDate = today;
+        state.completedTodayCount = 0;
+      }
+      if (!wasCompleted && task.completed) {
+        state.completedTodayCount += 1;
+        showToast('Task completed');
+      } else if (wasCompleted && !task.completed) {
+        state.completedTodayCount = Math.max(0, state.completedTodayCount - 1);
+      }
+
+      saveState();
+      render();
+      if (state.activeTaskId === taskId) syncModalFromTask(task);
+    }
+
+    function handleDragStart(e, taskId) {
+      draggedTaskId = taskId;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', taskId);
+      e.currentTarget.classList.add('opacity-50');
+    }
+
+    function handleDragEnd(e) {
+      e.currentTarget.classList.remove('opacity-50');
+      document.querySelectorAll('.drag-over-task, .drag-over-column').forEach(el => {
+        el.classList.remove('drag-over-task', 'drag-over-column');
+      });
+      draggedTaskId = null;
+    }
+
+    function handleDragOverTask(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-over-task');
+    }
+
+    function handleDragLeaveTask(e) {
+      e.currentTarget.classList.remove('drag-over-task');
+    }
+
+    function handleDropOnTask(e, targetTaskId) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.classList.remove('drag-over-task');
+      if (!draggedTaskId || draggedTaskId === targetTaskId) return;
+
+      const ordered = [...state.tasks].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      const fromIdx = ordered.findIndex(t => t.id === draggedTaskId);
+      const toIdx = ordered.findIndex(t => t.id === targetTaskId);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [moved] = ordered.splice(fromIdx, 1);
+      const targetTask = ordered.find(t => t.id === targetTaskId);
+      if (targetTask) moved.status = targetTask.status;
+      ordered.splice(toIdx, 0, moved);
+      ordered.forEach((t, idx) => { t.order = idx; });
+
+      state.tasks = ordered;
+      saveState();
+      renderTasksViewport();
+    }
+
+    function handleDropOnColumn(e, status) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over-column');
+      if (!draggedTaskId) return;
+      const task = state.tasks.find(t => t.id === draggedTaskId);
+      if (!task) return;
+      task.status = status;
+      task.completed = status === 'done';
+      saveState();
+      render();
+    }
+
+    /**
+     * Task Details Modal & Subtasks
+     */
+    function openTaskModal(taskId) {
+      const task = state.tasks.find(t => t.id === taskId);
+      if (!task) return;
+      state.activeTaskId = taskId;
+      syncModalFromTask(task);
+      const backdrop = document.getElementById('taskModalBackdrop');
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+    }
+
+    function closeTaskModal() {
+      state.activeTaskId = null;
+      const backdrop = document.getElementById('taskModalBackdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function syncModalFromTask(task) {
+      const project = state.projects.find(p => p.id === task.projectId) || state.projects[0];
+      document.getElementById('modalProjectDot').style.backgroundColor = project.color;
+      document.getElementById('modalProjectName').textContent = project.name;
+      document.getElementById('modalTitleInput').value = task.title;
+      document.getElementById('modalDescInput').value = task.description || '';
+      document.getElementById('modalDueDateInput').value = task.dueDate || '';
+      document.getElementById('modalPrioritySelect').value = String(task.priority || 4);
+
+      const completeBtn = document.getElementById('modalCompleteBtn');
+      completeBtn.className = `mt-1 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+        task.completed
+          ? 'bg-brand-500 border-brand-500 text-white'
+          : `${PRIORITY_META[task.priority || 4].border} hover:bg-stone-100 dark:hover:bg-stone-800`
+      }`;
+      completeBtn.innerHTML = task.completed
+        ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>'
+        : '';
+
+      const projSelect = document.getElementById('modalProjectSelect');
+      projSelect.innerHTML = state.projects
+        .map(p => `<option value="${p.id}" ${p.id === task.projectId ? 'selected' : ''}>${escapeHTML(p.name)}</option>`)
+        .join('');
+
+      const labelsWrap = document.getElementById('modalLabelsContainer');
+      labelsWrap.innerHTML = state.labels
+        .map(label => {
+          const active = (task.labels || []).includes(label);
+          return `<button type="button" onclick="toggleTaskLabel('${label}')" class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+            active
+              ? 'bg-brand-500 text-white border-brand-500'
+              : 'bg-stone-50 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:border-stone-400'
+          }">@${escapeHTML(label)}</button>`;
+        })
+        .join('');
+
+      renderModalSubtasks(task);
+    }
+
+    function updateActiveTaskField(field, value) {
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (!task) return;
+      task[field] = value;
+      saveState();
+      render();
+      if (field === 'projectId') {
+        const proj = state.projects.find(p => p.id === value);
+        if (proj) {
+          document.getElementById('modalProjectDot').style.backgroundColor = proj.color;
+          document.getElementById('modalProjectName').textContent = proj.name;
+        }
+      }
+    }
+
+    function toggleActiveTaskComplete() {
+      if (!state.activeTaskId) return;
+      toggleTaskComplete(state.activeTaskId);
+    }
+
+    function toggleTaskLabel(label) {
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (!task) return;
+      task.labels = task.labels || [];
+      if (task.labels.includes(label)) {
+        task.labels = task.labels.filter(l => l !== label);
+      } else {
+        task.labels.push(label);
+      }
+      saveState();
+      syncModalFromTask(task);
+      renderTasksViewport();
+    }
+
+    function renderModalSubtasks(task) {
+      const subtasks = task.subtasks || [];
+      const doneCount = subtasks.filter(s => s.done).length;
+      document.getElementById('modalSubtaskCount').textContent = `${doneCount}/${subtasks.length}`;
+
+      const list = document.getElementById('modalSubtasksList');
+      if (subtasks.length === 0) {
+        list.innerHTML = '<p class="text-xs text-stone-400 italic">No subtasks yet.</p>';
+        return;
+      }
+
+      list.innerHTML = subtasks
+        .map(s => `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-stone-50 dark:bg-stone-800/60 group">
+            <label class="flex items-center gap-2.5 flex-1 cursor-pointer text-sm">
+              <input type="checkbox" ${s.done ? 'checked' : ''} onchange="toggleSubtask('${s.id}')" class="rounded accent-brand-500 w-4 h-4" />
+              <span class="${s.done ? 'line-through text-stone-400' : ''}">${escapeHTML(s.title)}</span>
+            </label>
+            <button onclick="deleteSubtask('${s.id}')" class="text-stone-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity text-xs px-1">✕</button>
+          </div>
+        `)
+        .join('');
+    }
+
+    function handleAddSubtask(e) {
+      e.preventDefault();
+      const input = document.getElementById('newSubtaskInput');
+      const title = input.value.trim();
+      if (!title || !state.activeTaskId) return;
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (!task) return;
+      task.subtasks = task.subtasks || [];
+      task.subtasks.push({ id: 's_' + Date.now(), title, done: false });
+      input.value = '';
+      saveState();
+      renderModalSubtasks(task);
+      renderTasksViewport();
+    }
+
+    function toggleSubtask(subtaskId) {
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (!task) return;
+      const sub = (task.subtasks || []).find(s => s.id === subtaskId);
+      if (sub) sub.done = !sub.done;
+      saveState();
+      renderModalSubtasks(task);
+      renderTasksViewport();
+    }
+
+    function deleteSubtask(subtaskId) {
+      const task = state.tasks.find(t => t.id === state.activeTaskId);
+      if (!task) return;
+      task.subtasks = (task.subtasks || []).filter(s => s.id !== subtaskId);
+      saveState();
+      renderModalSubtasks(task);
+      renderTasksViewport();
+    }
+
+    function deleteActiveTask() {
+      if (!state.activeTaskId) return;
+      state.tasks = state.tasks.filter(t => t.id !== state.activeTaskId);
+      closeTaskModal();
+      saveState();
+      render();
+      showToast('Task deleted');
+    }
+
+    /**
+     * Project Modal
+     */
+    function openProjectModal() {
+      state.selectedProjectColor = PROJECT_COLORS[0];
+      document.getElementById('projectNameInput').value = '';
+      renderColorPicker();
+      const backdrop = document.getElementById('projectModalBackdrop');
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      document.getElementById('projectNameInput').focus();
+    }
+
+    function closeProjectModal() {
+      const backdrop = document.getElementById('projectModalBackdrop');
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('flex');
+    }
+
+    function renderColorPicker() {
+      const picker = document.getElementById('projectColorPicker');
+      picker.innerHTML = PROJECT_COLORS.map(c => `
+        <button type="button" onclick="selectProjectColor('${c}')" class="w-6 h-6 rounded-full transition-transform ${
+          state.selectedProjectColor === c ? 'ring-2 ring-offset-2 ring-stone-900 dark:ring-white scale-110' : 'hover:scale-105'
+        }" style="background-color: ${c}"></button>
+      `).join('');
+    }
+
+    function selectProjectColor(color) {
+      state.selectedProjectColor = color;
+      renderColorPicker();
+    }
+
+    function handleCreateProject(e) {
+      e.preventDefault();
+      const name = document.getElementById('projectNameInput').value.trim();
+      if (!name) return;
+      const id = 'proj_' + Date.now();
+      state.projects.push({ id, name, color: state.selectedProjectColor, builtIn: false });
+      state.activeNav = { type: 'project', id };
+      saveState();
+      closeProjectModal();
+      render();
+      showToast(`Project "${name}" created`);
+    }
+
+    function cycleDailyGoalTarget() {
+      const targets = [3, 5, 8, 10, 12];
+      const idx = targets.indexOf(state.dailyGoalTarget);
+      state.dailyGoalTarget = targets[(idx + 1) % targets.length];
+      saveState();
+      renderDailyGoal();
+      showToast(`Daily goal set to ${state.dailyGoalTarget} tasks`);
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = createDefaultState();
+      saveState();
+      render();
+      showToast('Sample data restored');
+    }
+
+    /**
+     * Rendering
+     */
+    function render() {
+      applyTheme();
+      renderDailyGoal();
+      renderSidebarNav();
+      renderHeader();
+      renderTasksViewport();
+    }
+
+    function renderDailyGoal() {
+      const done = state.completedTodayCount || 0;
+      const target = state.dailyGoalTarget || 5;
+      const pct = Math.min(100, Math.round((done / target) * 100));
+      document.getElementById('dailyGoalText').textContent = `${done}/${target}`;
+      document.getElementById('dailyGoalBar').style.width = `${pct}%`;
+      document.getElementById('dailyGoalStatus').textContent =
+        pct >= 100 ? 'Goal crushed!' : pct >= 60 ? 'Almost there!' : 'Keep going!';
+    }
+
+    function renderSidebarNav() {
+      const today = getLocalDateISO(0);
+      const activeTasks = state.tasks.filter(t => !t.completed);
+      const counts = {
+        inbox: activeTasks.filter(t => t.projectId === 'inbox').length,
+        today: activeTasks.filter(t => t.dueDate && t.dueDate <= today).length,
+        upcoming: activeTasks.filter(t => Boolean(t.dueDate)).length,
+        completed: state.tasks.filter(t => t.completed).length,
+        overdue: activeTasks.filter(t => t.dueDate && t.dueDate < today).length,
+        p1: activeTasks.filter(t => t.priority === 1).length
+      };
+
+      const isActive = (type, id) => state.activeNav.type === type && state.activeNav.id === id;
+      const navItemClass = (active) =>
+        `w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-sm transition-colors ${
+          active
+            ? 'bg-brand-500/12 text-brand-600 dark:text-brand-400 font-semibold'
+            : 'text-stone-700 dark:text-stone-300 hover:bg-stone-200/60 dark:hover:bg-stone-800/70'
+        }`;
+
+      const coreItems = [
+        { id: 'inbox', label: 'Inbox', count: counts.inbox, icon: '📥' },
+        { id: 'today', label: 'Today', count: counts.today, icon: '☀️' },
+        { id: 'upcoming', label: 'Upcoming', count: counts.upcoming, icon: '📅' },
+        { id: 'completed', label: 'Completed', count: counts.completed, icon: '✅' }
+      ];
+
+      document.getElementById('coreViewsNav').innerHTML = coreItems
+        .map(item => `
+          <button onclick="setNav('view', '${item.id}')" class="${navItemClass(isActive('view', item.id))}">
+            <span class="flex items-center gap-2.5"><span>${item.icon}</span><span>${item.label}</span></span>
+            <span class="text-xs text-stone-400 tabular-nums">${item.count || ''}</span>
+          </button>
+        `)
+        .join('');
+
+      document.getElementById('projectsNav').innerHTML = state.projects
+        .filter(p => !p.builtIn)
+        .map(proj => {
+          const c = activeTasks.filter(t => t.projectId === proj.id).length;
+          return `
+            <button onclick="setNav('project', '${proj.id}')" class="${navItemClass(isActive('project', proj.id))}">
+              <span class="flex items-center gap-2.5 truncate">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${proj.color}"></span>
+                <span class="truncate">${escapeHTML(proj.name)}</span>
+              </span>
+              <span class="text-xs text-stone-400 tabular-nums">${c || ''}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      const filterItems = [
+        `<button onclick="setNav('filter', 'overdue')" class="${navItemClass(isActive('filter', 'overdue'))}">
+          <span class="flex items-center gap-2"><span class="text-red-500">●</span><span>Overdue</span></span>
+          <span class="text-xs text-stone-400 tabular-nums">${counts.overdue || ''}</span>
+        </button>`,
+        `<button onclick="setNav('filter', 'p1')" class="${navItemClass(isActive('filter', 'p1'))}">
+          <span class="flex items-center gap-2"><span class="text-amber-500">⚑</span><span>Priority 1</span></span>
+          <span class="text-xs text-stone-400 tabular-nums">${counts.p1 || ''}</span>
+        </button>`
+      ];
+
+      const labelItems = state.labels.map(label => {
+        const c = activeTasks.filter(t => (t.labels || []).includes(label)).length;
+        return `
+          <button onclick="setNav('label', '${label}')" class="${navItemClass(isActive('label', label))}">
+            <span class="flex items-center gap-2 truncate"><span>#</span><span class="truncate">${escapeHTML(label)}</span></span>
+            <span class="text-xs text-stone-400 tabular-nums">${c || ''}</span>
+          </button>
+        `;
+      });
+
+      document.getElementById('labelsNav').innerHTML = filterItems.join('') + labelItems.join('');
+    }
+
+    function renderHeader() {
+      const { type, id } = state.activeNav;
+      let title = 'Inbox';
+      let icon = '📥';
+
+      if (type === 'view') {
+        const map = { inbox: ['Inbox', '📥'], today: ['Today', '☀️'], upcoming: ['Upcoming', '📅'], completed: ['Completed', '✅'] };
+        [title, icon] = map[id] || ['Inbox', '📥'];
+      } else if (type === 'project') {
+        const proj = state.projects.find(p => p.id === id);
+        title = proj ? proj.name : 'Project';
+        icon = proj ? `<span class="w-3 h-3 rounded-full inline-block" style="background:${proj.color}"></span>` : '📁';
+      } else if (type === 'label') {
+        title = `#${id}`;
+        icon = '🏷️';
+      } else if (type === 'filter') {
+        title = id === 'overdue' ? 'Overdue' : 'Priority 1';
+        icon = id === 'overdue' ? '⏰' : '⚑';
+      }
+
+      document.getElementById('viewTitle').textContent = title;
+      document.getElementById('viewHeaderIcon').innerHTML = `<span class="text-lg leading-none">${icon}</span>`;
+
+      const listBtn = document.getElementById('listViewBtn');
+      const boardBtn = document.getElementById('boardViewBtn');
+      const activeCls = 'bg-white dark:bg-stone-800 text-stone-900 dark:text-white shadow-2xs';
+      const inactiveCls = 'text-stone-500 hover:text-stone-900 dark:hover:text-stone-200';
+      listBtn.className = `flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${state.viewMode === 'list' ? activeCls : inactiveCls}`;
+      boardBtn.className = `flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${state.viewMode === 'board' ? activeCls : inactiveCls}`;
+    }
+
+    function renderTasksViewport() {
+      const tasks = getFilteredTasks();
+      document.getElementById('viewCountPill').textContent = String(tasks.length);
+      const viewport = document.getElementById('tasksViewport');
+
+      if (tasks.length === 0) {
+        viewport.innerHTML = `
+          <div class="text-center py-16 px-4 rounded-2xl border border-dashed border-stone-200 dark:border-stone-800">
+            <div class="text-3xl mb-2">✨</div>
+            <h3 class="text-sm font-semibold text-stone-800 dark:text-stone-200">All clear here</h3>
+            <p class="text-xs text-stone-400 mt-1">Add a task above or switch views to see more.</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (state.viewMode === 'board') {
+        renderBoardView(viewport, tasks);
+      } else {
+        renderListView(viewport, tasks);
+      }
+    }
+
+    function renderListView(container, tasks) {
+      container.innerHTML = `
+        <div class="divide-y divide-stone-100 dark:divide-stone-800/80 rounded-2xl border border-stone-200/80 dark:border-stone-800 bg-white dark:bg-stone-900/40 overflow-hidden">
+          ${tasks.map(task => renderTaskRow(task)).join('')}
+        </div>
+      `;
+    }
+
+    function renderTaskRow(task) {
+      const pMeta = PRIORITY_META[task.priority || 4];
+      const project = state.projects.find(p => p.id === task.projectId);
+      const subDone = (task.subtasks || []).filter(s => s.done).length;
+      const subTotal = (task.subtasks || []).length;
+      const dueBadge = renderDueBadge(task.dueDate, task.completed);
+
+      return `
+        <div
+          draggable="true"
+          ondragstart="handleDragStart(event, '${task.id}')"
+          ondragend="handleDragEnd(event)"
+          ondragover="handleDragOverTask(event)"
+          ondragleave="handleDragLeaveTask(event)"
+          ondrop="handleDropOnTask(event, '${task.id}')"
+          onclick="openTaskModal('${task.id}')"
+          class="group flex items-start gap-3 px-4 py-3.5 cursor-pointer hover:bg-stone-50/90 dark:hover:bg-stone-800/50 transition-colors"
+        >
+          <button
+            type="button"
+            onclick="toggleTaskComplete('${task.id}', event)"
+            aria-label="Complete task"
+            class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all check-animate ${
+              task.completed
+                ? 'bg-brand-500 border-brand-500 text-white'
+                : `${pMeta.border} hover:scale-110`
+            }"
+          >
+            ${task.completed ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+          </button>
+
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium ${task.completed ? 'line-through text-stone-400' : 'text-stone-900 dark:text-stone-100'} break-words">
+                ${escapeHTML(task.title)}
+              </span>
+            </div>
+            ${task.description ? `<p class="text-xs text-stone-500 dark:text-stone-400 truncate mt-0.5">${escapeHTML(task.description)}</p>` : ''}
+            <div class="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
+              ${dueBadge}
+              ${subTotal > 0 ? `<span class="inline-flex items-center gap-1 text-stone-500 dark:text-stone-400 tabular-nums">☑ ${subDone}/${subTotal}</span>` : ''}
+              ${(task.labels || []).map(l => `<span class="px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300">#${escapeHTML(l)}</span>`).join('')}
+              ${project && state.activeNav.type !== 'project' ? `
+                <span class="ml-auto inline-flex items-center gap-1.5 text-stone-400">
+                  <span>${escapeHTML(project.name)}</span>
+                  <span class="w-2 h-2 rounded-full" style="background-color:${project.color}"></span>
+                </span>
+              ` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBoardView(container, tasks) {
+      const columns = [
+        { id: 'todo', title: 'To Do', dot: 'bg-stone-400' },
+        { id: 'in_progress', title: 'In Progress', dot: 'bg-amber-500' },
+        { id: 'done', title: 'Done', dot: 'bg-emerald-500' }
+      ];
+
+      container.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+          ${columns.map(col => {
+            const colTasks = tasks.filter(t => {
+              if (col.id === 'done') return t.completed || t.status === 'done';
+              return !t.completed && (t.status || 'todo') === col.id;
+            });
+
+            return `
+              <div
+                ondragover="event.preventDefault(); this.classList.add('drag-over-column')"
+                ondragleave="this.classList.remove('drag-over-column')"
+                ondrop="handleDropOnColumn(event, '${col.id}')"
+                class="rounded-2xl bg-stone-50 dark:bg-stone-900/70 border border-stone-200/80 dark:border-stone-800 p-3 min-h-[260px] transition-colors"
+              >
+                <div class="flex items-center justify-between px-1 mb-3">
+                  <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-stone-600 dark:text-stone-300">
+                    <span class="w-2 h-2 rounded-full ${col.dot}"></span>
+                    ${col.title}
+                  </div>
+                  <span class="text-xs text-stone-400 tabular-nums">${colTasks.length}</span>
+                </div>
+                <div class="space-y-2.5">
+                  ${colTasks.map(task => {
+                    const pMeta = PRIORITY_META[task.priority || 4];
+                    const subDone = (task.subtasks || []).filter(s => s.done).length;
+                    const subTotal = (task.subtasks || []).length;
+                    return `
+                      <div
+                        draggable="true"
+                        ondragstart="handleDragStart(event, '${task.id}')"
+                        ondragend="handleDragEnd(event)"
+                        onclick="openTaskModal('${task.id}')"
+                        class="p-3 rounded-xl bg-white dark:bg-stone-950 border border-stone-200/80 dark:border-stone-800 shadow-2xs cursor-pointer hover:border-brand-500/50 transition-all"
+                      >
+                        <div class="flex items-start gap-2.5">
+                          <button type="button" onclick="toggleTaskComplete('${task.id}', event)" class="mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${task.completed ? 'bg-brand-500 border-brand-500 text-white' : pMeta.border}">
+                            ${task.completed ? '<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>' : ''}
+                          </button>
+                          <span class="text-sm font-medium ${task.completed ? 'line-through text-stone-400' : ''}">${escapeHTML(task.title)}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-2.5 text-[11px]">
+                          ${renderDueBadge(task.dueDate, task.completed)}
+                          ${subTotal > 0 ? `<span class="text-stone-400 tabular-nums">☑ ${subDone}/${subTotal}</span>` : ''}
+                          <span class="ml-auto font-semibold ${pMeta.color}">${pMeta.label}</span>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderDueBadge(dueDate, completed) {
+      if (!dueDate) return '';
+      const today = getLocalDateISO(0);
+      const tomorrow = getLocalDateISO(1);
+      const isOverdue = !completed && dueDate < today;
+      const isToday = dueDate === today;
+      const isTomorrow = dueDate === tomorrow;
+
+      let label = formatDueDate(dueDate);
+      if (isToday) label = 'Today';
+      if (isTomorrow) label = 'Tomorrow';
+
+      const cls = isOverdue
+        ? 'text-red-600 dark:text-red-400 font-medium'
+        : isToday
+        ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+        : 'text-stone-500 dark:text-stone-400';
+
+      return `<span class="inline-flex items-center gap-1 ${cls}">📅 ${label}</span>`;
+    }
+
+    function formatDueDate(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Keyboard shortcut: Escape closes modals
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeTaskModal();
+        closeProjectModal();
+        toggleSidebar(false);
+      }
+    });
+
+    /**
+     * PWA Setup: Embedded SVG Icons, Dynamic Manifest, Inline Service Worker & Install Prompt
+     */
+    let deferredInstallPrompt = null;
+
+    function buildAppIconSVG(size) {
+      return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">` +
+        `<rect width="512" height="512" rx="112" fill="#e44332"/>` +
+        `<path d="M148 266l74 74 142-158" fill="none" stroke="#ffffff" stroke-width="48" stroke-linecap="round" stroke-linejoin="round"/>` +
+        `</svg>`;
+    }
+
+    function initPWA() {
+      try {
+        const icon192 = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(buildAppIconSVG(192));
+        const icon512 = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(buildAppIconSVG(512));
+
+        // 1. Set favicon and Apple Touch Icon
+        const faviconEl = document.getElementById('pwa-favicon');
+        const appleIconEl = document.getElementById('pwa-apple-icon');
+        if (faviconEl) faviconEl.href = icon192;
+        if (appleIconEl) appleIconEl.href = icon192;
+
+        // 2. Dynamically create and inject Web App Manifest via Blob URL
+        const manifestObj = {
+          name: 'Taskflow',
+          short_name: 'Taskflow',
+          description: 'A fast, personal Todoist-style to-do list and Kanban workspace.',
+          start_url: './',
+          display: 'standalone',
+          orientation: 'portrait-primary',
+          background_color: state.theme === 'dark' ? '#0c0a09' : '#fafaf9',
+          theme_color: '#e44332',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: icon512, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestURL = URL.createObjectURL(manifestBlob);
+        const manifestEl = document.getElementById('pwa-manifest');
+        if (manifestEl) manifestEl.href = manifestURL;
+
+        // 3. Inline Service Worker via Blob URL (with graceful fallback on file:// or restricted origins)
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          const swCode = `
+            const CACHE_NAME = 'taskflow-pwa-v1';
+            self.addEventListener('install', (event) => {
+              self.skipWaiting();
+            });
+            self.addEventListener('activate', (event) => {
+              event.waitUntil(self.clients.claim());
+            });
+            self.addEventListener('fetch', (event) => {
+              if (event.request.method !== 'GET') return;
+              event.respondWith(
+                fetch(event.request).catch(() => caches.match(event.request))
+              );
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swURL = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swURL).catch(() => {
+            // Silently ignore if the browser blocks blob-based Service Workers
+          });
+        }
+
+        // 4. Show Install App button on supported browsers or iOS Safari (when not already standalone)
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        const installBtn = document.getElementById('installAppBtn');
+
+        if (!isStandalone && isIOS && installBtn) {
+          installBtn.classList.remove('hidden');
+        }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          deferredInstallPrompt = e;
+          if (installBtn && !isStandalone) {
+            installBtn.classList.remove('hidden');
+          }
+        });
+
+        window.addEventListener('appinstalled', () => {
+          deferredInstallPrompt = null;
+          if (installBtn) installBtn.classList.add('hidden');
+          showToast('Taskflow installed!');
+        });
+      } catch (err) {
+        console.warn('PWA initialization skipped:', err);
+      }
+    }
+
+    async function handleInstallClick() {
+      const installBtn = document.getElementById('installAppBtn');
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const { outcome } = await deferredInstallPrompt.userChoice;
+        if (outcome === 'accepted' && installBtn) {
+          installBtn.classList.add('hidden');
+        }
+        deferredInstallPrompt = null;
+      } else {
+        showToast('On iOS Safari: tap Share → "Add to Home Screen"');
+      }
+    }
+
+    // Initial render & PWA bootstrap
+    render();
+    initPWA();
+  </script>
+</body>
+</html>
